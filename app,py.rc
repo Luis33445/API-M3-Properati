@@ -1,0 +1,55 @@
+# app.py - API de Reportes para Cloud Run
+from flask import Flask, jsonify
+from pymongo import MongoClient
+import os
+
+app = Flask(__name__)
+
+# Cloud Run inyectará la variable de entorno MONGO_URI aquí
+MONGO_URI = os.environ.get("MONGO_URI") 
+DB_NAME = "ProperatiDB" 
+COLLECTION_NAME = "Propiedades" # ¡Asegúrate de que este nombre coincida con tu colección en Compass!
+
+@app.route('/', methods=['GET'])
+def home():
+    """Ruta de bienvenida para confirmar que el servicio está activo."""
+    return jsonify({
+        "status": "activo",
+        "servicio": "API de Reportes M3",
+        "instrucciones": "Accede a /reporte_final para ver el reporte de la base de datos."
+    })
+
+
+@app.route('/reporte_final', methods=['GET'])
+def get_reporte():
+    """Reporte Entregable: Conexión a Atlas y muestra de datos clave."""
+    
+    if not MONGO_URI:
+        return jsonify({"status": "error", "message": "Falta MONGO_URI. Despliega con --set-env-vars"}), 500
+
+    try:
+        # 1. Conexión a MongoDB Atlas
+        client = MongoClient(MONGO_URI)
+        db = client[DB_NAME]
+        collection = db[COLLECTION_NAME]
+
+        # 2. Reporte: Contar total de documentos y mostrar una muestra (Top 3)
+        count = collection.count_documents({})
+        
+        # Muestra los 3 primeros documentos, excluyendo el _id interno de Mongo
+        top_items = list(collection.find({}, {'_id': 0, 'property_id': 1, 'price': 1, 'property_type': 1, 'ubicacion.estado': 1}).limit(3))
+
+        return jsonify({
+            "status": "success",
+            "entrega_m3_nube": "Aplicación Funcional Desplegada en Google Cloud Run",
+            "total_documentos_en_atlas": count,
+            "muestra_documentos": top_items,
+            "nota": "La conexión a MongoDB Atlas es exitosa y se realiza de forma segura."
+        })
+
+    except Exception as e:
+        return jsonify({"status": "error", "message": f"Fallo al conectar o consultar DB: {str(e)}", "detalle_clave": "Revisa tu MONGO_URI"}), 500
+
+
+if __name__ == '__main__':
+    app.run(debug=False, host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
